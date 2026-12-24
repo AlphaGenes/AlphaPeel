@@ -362,9 +362,13 @@ might require additional peeling cycles to converge.
 The estimates are based on inferred states of the modelled events and
 their match/mismatch between observed and inferred states.
 
-Alternative allele probabilities are estimated (using ``-est_alt_allele_prob``)
-as half of the mean of estimated :ref:`allele dosage <dosage_file_format>`
-in the base population(s) (metafounders).
+At each autosomal locus, ``-est_alt_allele_prob`` estimates the alternative
+allele probability for each metafounder by dividing the expected number of
+alternative allele copies by the total number of copies it supplied to founders.
+A founder with two different metafounders contributes one copy to each,
+using the paternal and maternal probabilities separately.
+When all founders have a single source each, this gives half the mean
+estimated :ref:`allele dosage <dosage_file_format>` within each group.
 
 This estimation can be warm-started with a sample estimate from inputted genomic data
 (using ``-est_start_alt_allele_prob``).
