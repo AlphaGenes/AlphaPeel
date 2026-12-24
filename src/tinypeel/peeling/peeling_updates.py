@@ -339,28 +339,26 @@ def add_individual_scalars_to_update(d0, d1, d2, p):
     return fp / f, fpp / f - (fp / f) ** 2
 
 
-def add_founder_to_alt_allele_update(ind, geno_probs, alternative_allele_prob, ind_mf):
-    """Accumulate one founder's allele-probability contribution."""
+def add_founder_to_alt_allele_update(ind, geno_probs, alt_counts, copy_counts):
+    """Accumulate expected alternate copies and total copies by source."""
 
     if len(ind.MetaFounder) == 2:
         add_two_metafounder_contribution(
             ind.MetaFounder,
             geno_probs,
-            alternative_allele_prob,
-            ind_mf,
+            alt_counts,
+            copy_counts,
         )
     else:
         add_single_metafounder_contribution(
             ind.MetaFounder[0],
             geno_probs,
-            alternative_allele_prob,
-            ind_mf,
+            alt_counts,
+            copy_counts,
         )
 
 
-def add_two_metafounder_contribution(
-    meta_founder, geno_probs, alternative_allele_prob, ind_mf
-):
+def add_two_metafounder_contribution(meta_founder, geno_probs, alt_counts, copy_counts):
     """Split allele contributions by paternal and maternal metafounder source."""
 
     paternal_meta_founder = meta_founder[0]
@@ -369,14 +367,14 @@ def add_two_metafounder_contribution(
     genotype2 = geno_probs[2, :]
     genotype3 = geno_probs[3, :]
 
-    alternative_allele_prob[paternal_meta_founder] += 0.5 * genotype3 + genotype2
-    alternative_allele_prob[maternal_meta_founder] += 0.5 * genotype3 + genotype1
-    ind_mf[paternal_meta_founder] += 1
-    ind_mf[maternal_meta_founder] += 1
+    alt_counts[paternal_meta_founder] += genotype3 + genotype2
+    alt_counts[maternal_meta_founder] += genotype3 + genotype1
+    copy_counts[paternal_meta_founder] += 1
+    copy_counts[maternal_meta_founder] += 1
 
 
 def add_single_metafounder_contribution(
-    meta_founder, geno_probs, alternative_allele_prob, ind_mf
+    meta_founder, geno_probs, alt_counts, copy_counts
 ):
     """Accumulate allele contributions for a founder with one metafounder source."""
 
@@ -384,14 +382,15 @@ def add_single_metafounder_contribution(
     genotype2 = geno_probs[2, :]
     genotype3 = geno_probs[3, :]
 
-    alternative_allele_prob[meta_founder] += 0.5 * (genotype2 + genotype1) + genotype3
-    ind_mf[meta_founder] += 1
+    # The same source supplies both copies to this diploid founder.
+    alt_counts[meta_founder] += genotype2 + genotype1 + 2 * genotype3
+    copy_counts[meta_founder] += 2
 
 
 def update_maf_after_peeling(pedigree, peeling_info):
     """Updates the alternative allele frequency for each unknown parent group
-    based on the mean genotype probabilities of the founders.
-    Currently limits all alternative_allele_prob to be between 0.001 and 0.999.
+    from expected alternate copies divided by all copies from that group.
+    The resulting frequencies are clipped to the interval [0.001, 0.999].
 
     :param pedigree: pedigree information container
     :type pedigree: class:`tinyhouse.Pedigree.Pedigree()`
@@ -401,8 +400,8 @@ def update_maf_after_peeling(pedigree, peeling_info):
     with the new alternative allele frequencies.
     """
     meta_founders = list(pedigree.AAP.keys())
-    ind_mf = {k: 0 for k in meta_founders}
-    alternative_allele_prob = {
+    copy_counts = {k: 0 for k in meta_founders}
+    alt_counts = {
         k: np.zeros(peeling_info.n_loci, dtype=np.float32) for k in meta_founders
     }
     for ind in pedigree:
@@ -410,13 +409,13 @@ def update_maf_after_peeling(pedigree, peeling_info):
             add_founder_to_alt_allele_update(
                 ind,
                 peeling_info.get_geno_probs(ind.idn),
-                alternative_allele_prob,
-                ind_mf,
+                alt_counts,
+                copy_counts,
             )
 
     for mfx in meta_founders:
-        current_aap = alternative_allele_prob[mfx]
-        current_aap /= ind_mf[mfx]
+        current_aap = alt_counts[mfx]
+        current_aap /= copy_counts[mfx]
         current_aap = np.maximum(np.minimum(current_aap, 0.999), 0.001)
         pedigree.AAP[mfx] = current_aap.astype(np.float32)
 
